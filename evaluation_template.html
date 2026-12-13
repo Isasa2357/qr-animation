@@ -1,0 +1,215 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QRanimation｜映像再現と復号の評価</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#192e3a;font:15px/1.65 "Segoe UI","Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1220px;margin:auto;padding:24px}section{background:white;border:1px solid #dce2e7;border-radius:12px;padding:22px;margin:20px 0}h1,h2,h3,p{margin:5px 0 12px}h2{font-size:20px}h3{font-size:16px}small,.note{font-size:13px;color:#496070}b,a{color:#006e68}header{padding:12px 0}header b{letter-spacing:2px}h1{font-size:clamp(24px,4vw,35px)}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid #e4eaed}th{background:#f3f7f9;color:#364c59;font-weight:600}td:first-child,th:first-child{text-align:left}tr.active td:first-child{box-shadow:inset 4px 0 #00756b;background:#e6f7f2}.list tr{cursor:pointer}.list tr:hover{background:#edf7f7}.line{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center}button,select{background:#f1f6f8;font:inherit;color:#075750;padding:5px 12px;border-radius:6px;border:1px solid #c2d5d4;cursor:pointer}button.chosen{background:#005d56;color:white}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:14px 0}.grid img{width:100%;image-rendering:pixelated;display:block;padding:4%;border:1px solid #dde3e7;background:white}figcaption{margin-bottom:6px;text-align:center;font-weight:600}figure{margin:0}video{max-width:520px;width:100%;display:block;margin:12px auto}summary{cursor:pointer;color:#006e68;font-weight:bold}details{margin-top:12px}.tag{font-size:12px;font-weight:bold;color:#5c6c81}#notes{border-left:4px solid #d3a559;padding-left:14px;margin-top:12px} @media(max-width:720px){main,section{padding:12px}.grid{grid-template-columns:1fr 1fr}.grid figcaption{font-size:12px}}
+</style><main>
+<header><b>QRANIMATION　/　V20 M</b><h1 id="header">パディングとECC補正の同時最適化</h1>
+<p id="scope"></p>
+<p>各作品の同じ6区間で、空間最適化の各方式を比較します。すべて同じURL、マスク、ECC上限です。</p><div class="line"><a id="reel" href="comparison.mp4" hidden>14作品を並べた比較動画を開く（42秒）</a><a id="diag" hidden href="reader_check/index.html">静止画での読み取り試験</a><a href="#examples">フレーム比較と実機テストへ ↓</a></div></header>
+<section><h2>全編の結果　<span class='primary'></span></h2><p class="note">単位は%。作品名を選ぶと下の比較画像と動画が切り替わります。全編はZXing-C++で測定。右側の復号率は現在と直前のフレームを混ぜた結果です。</p>
+<div class="scroll"><table><thead><tr><th>作品</th><th>映像占有</th><th>輪郭一致</th><th>内部一致</th><th>不変部反転 ↓</th><th>単独</th><th>75対25</th><th>65対35</th><th>60対40</th><th>50対50</th></tr></thead><tbody class="list" id="list"></tbody></table></div>
+<p class="note">上から生成した正方形、横長、縦長、ダウンロード済みの2値動画です。</p></section>
+<section id="examples"><div class="line"><h2 id="title">フレーム比較</h2><select aria-label="作品選択" id="pick"></select><div id="steps"></div></div>
+<div class="grid" id="strip"></div><p class="note">左端は97セル四方に収めた2値の目標画像。グレーは映像外の余白です。右の3枚はQR本体のみ。各ボタンで抽出区間の中央付近に移動できます。</p>
+<div class="line"><a id="file">変換動画を開く</a><a id="original">元映像</a><a id="inverse">白黒反転</a><span id="desc"></span></div>
+<details id="watch"><summary>QR動画を全編再生</summary>
+<div id="switch" hidden><p>実機で比較する際は、同じ表示幅と撮影距離で方式を切り替えてください。再生位置を引き継ぎます。</p>
+<button id="before">従来の同時最適化</button>
+<button hidden id="prior">読み取り重視</button><button id="after" class="chosen">読み取り重視</button>
+<label>表示幅 <select id="width"><option>360</option><option selected>540</option><option>720</option><option>1080</option></select> px</label><span class="note" id="size"></span></div>
+<video id="clip" controls muted playsinline preload="none" style="max-width:100%;width:540px"></video></details>
+<div id="notes"></div><b id="iou"></b><p class="note">再現率はその色の目標セルが何%残ったかを表します。IoU は一致した面積を、目標または出力でその色になった面積で割ります。余分な点が増えると下がります。いずれも機能パターンを除外しています。</p></section>
+<section><h2>同じ区間で条件を比較</h2><p id="insight"></p><div class="line" id="groups"></div><div class="scroll"><table>
+<thead><tr><th>方式・ECC上限</th><th>映像一致</th><th>輪郭一致</th><th>内部一致</th><th>不変部反転 ↓</th><th>単独復号</th><th>復号 65対35</th><th>復号 60対40</th><th>復号 50対50</th></tr></thead><tbody id="compare"></tbody></table></div>
+<p class="note">各動画を6等分し、各区間の中央30フレームを採用。各作品180枚・隣接174組。区間をまたぐ比較は除外。各指標は作品ごとに集計してから等しい重みで平均しました。この表の復号はZXing-C++を使用。単独復号は360pxでの成功率です。反転試験は保存済みの反転版を使用しました。</p>
+<p class="note" id="ctrl" hidden>「補正のみ変更」は1候補版のパディングを固定し、同時最適化と同じ採点で補正先だけを選んだ対照実験です。<a href="control.csv">対照実験のCSV</a></p>
+<div id="readers">
+<h3>OpenCVでの位置検出とURL復号</h3>
+<p class="note">上の作品フィルターと連動します。各30枚から3枚ごとに10枚を選び、1作品・各方式・各極性につき60枚を検査。1080pxの出力と面積平均で縮小した540pxの画像を使用。位置は四隅を返した割合、復号は全試行のうちURLが完全一致した割合です。iPhoneでの認識率は別途実測が必要です。</p>
+<div class="scroll"><table><thead><tr><th>方式</th><th>各サイズの枚数</th><th>540 位置 %</th><th>540 復号 %</th><th>1080 位置 %</th><th>1080 復号 %</th><th>ペナルティ ↓</th><th>N1</th><th>N2</th><th>N3</th><th>N4</th></tr></thead><tbody id="cv"></tbody></table></div>
+<p class="note">ペナルティは1作品180枚の平均。N1は同色の連続、N2は同色の2×2、N3は位置検出パターンに似た並び、N4は白黒比の偏りです。表には通常の配点で合計した値を載せています。</p>
+<div hidden id="localStats"><h3>模様の変化</h3><p class="note">40セル以上連続する同色の線の本数と、片方の色が90%以上を占める窓の割合。各フレームのQR本体で計算した平均です。</p>
+<div class="scroll"><table><thead><tr><th>方式</th><th>横線</th><th>縦線</th><th>5×5 %</th><th>9×9 %</th><th>15×15 %</th></tr></thead><tbody id="patterns"></tbody></table></div></div>
+<div id="motion" hidden><h3>停止時と隣接フレームが重なった場合の比較</h3>
+<p class="note">通常版の全編を60等分し、中央の1枚とその直前を評価した別の試験です。Blocksは全359組を背景色で分類し、白黒の切り替え中と境界の組は「切替」に分けました。静止は1080pxと540px、混合は540pxでのOpenCVのURL復号成功率です。比率は現在と直前の順です。反転率はQR本体のうち、直前から白黒が変わったセルの割合です。実機での読取時間や成功率は測定していません。</p>
+<div class="line"><select id="scene" aria-label="追加試験の動画"></select><a href="reader_check/motion.csv">フレームごとの結果</a></div>
+<div class="scroll"><table><thead><tr><th>方式</th><th>組数</th><th>静止 1080</th><th>静止 540</th><th>75対25</th><th>60対40</th><th>50対50</th><th>反転率</th></tr></thead><tbody id="motionRows"></tbody></table></div>
+<details id="polarity"><summary>Blocksで動きを揃えて背景色を比較</summary>
+<p class="note">同じ時刻の通常版と反転版を使用し、背景切り替え中を除外。物体と背景の両方が反転しています。表は静止画のOpenCV復号成功数です。<a href="reader_check/blocks_paired.csv">全結果</a></p>
+<div class="scroll"><table><thead><tr><th>方式</th><th>背景</th><th>540px</th><th>1080px</th></tr></thead><tbody id="pairedRows"></tbody></table></div></details>
+<details id="stillTest"><summary>同じ時刻の静止画を切り替えて実機で確認</summary>
+<div id="shotButtons"></div><select id="stillMethod" aria-label="静止画の方式"><option value="joint">同時最適化</option><option value="readability">読み取り重視</option><option value="local" selected>局所最適化</option></select>
+<select id="pixels" aria-label="画像幅"><option>360</option><option selected>540</option><option>720</option><option>1080</option></select> px
+<img id="sample" alt="実機比較用の静止画" style="display:block;margin:10px auto;max-width:100%;height:auto"></details></div>
+<div id="uniform" hidden><h3>iPhoneで読み取りにくかった3作品の追加試験</h3>
+<p class="note">各作品の全編を60等分し、各区間の中央から1枚ずつ選んだ別の試験です。上の表とは抽出時刻が異なります。数値はOpenCVでURLが一致した枚数です。</p>
+<div class="scroll"><table><thead><tr><th>作品</th><th>画像幅</th><th>従来の同時最適化</th><th>読み取り重視</th><th>差（pt）</th></tr></thead><tbody id="phones"></tbody></table></div></div>
+<p id="design" hidden><b>読み取り重視</b> は同時最適化の後に、書き換え済みのコードワード内で輪郭を避けて模様を調整します。白黒比が60対40を超えて偏ると、広い領域を点で分割した候補も作成します。完成後のN1〜N3と100倍したN4に、輪郭の誤り1セル40点、他の映像内の誤り1セル10点を加えて選択します。マスク番号は全方式で共通です。</p>
+<details><summary>通常版の作品ごとのOpenCV復号率</summary><div class="scroll"><table><thead><tr><th>作品</th><th>従来 540</th><th>新方式 540</th><th>差（pt）</th><th>従来 1080</th><th>新方式 1080</th><th>差（pt）</th></tr></thead><tbody id="cvdetail"></tbody></table></div></details>
+</div>
+<details><summary>各作品の改善幅を確認する</summary>
+<p class="note"><span id="pair">同時最適化から従来の1候補版を引いた差</span>（ポイント）。不変部反転はマイナス、その他はプラスが改善を表します。</p>
+<div class="scroll"><table><thead><tr><th>作品</th><th>映像一致</th><th>輪郭一致</th><th>内部一致</th><th>不変部反転 ↓</th><th>復号 60対40</th></tr></thead>
+<tbody id="delta"></tbody></table></div></details>
+<p>4候補版は、同じURLとマスクのまま空間最適化の優先順位を変えて4通り描き、ECC補正後に各RSブロックで映像内の誤りが最も少ない候補を採用します。同数なら輪郭を優先します。</p>
+<p><b>同時最適化</b> は、パディングを試しに変更するたびに、各ブロックで補正対象のコードワードを選び直します。補正後の誤差が最も減る変更を最大3回採用します。探索時は輝度差を考慮した輪郭の不一致を4点、その他を1点で数え、余白は0点です。表の一致率はこの重みを使わずに計算しています。</p></section>
+<section><h2>測定条件と解釈</h2>
+<p>共通の48バイトのBad Apple!! URLを使用。Version 20 M、art、97×97セル、1080px、入力の平均fps。上限50%は各ブロック6語まで、全体で最大96/208語。全編の動画は音声なし。反転版の検証時も同じURLを使いました。</p>
+<p><b>映像占有</b> はQR本体のうち、縦横比を維持して縮小した映像が占める面積です。余白とQR機能パターンを除くデータ・パリティ領域で、縮小後の輝度128を境に白黒を判定。8近傍に反対色があれば輪郭、残りは内部です。<b>不変部反転</b> は、目標の白黒が前後で同じセルのうちQRが反転した割合です。fpsの違い、縮小前に消えた微細な線、背景の面積は考慮が必要です。数値は人による認識率を示しません。</p>
+
+<p><b>隣接フレームの試験</b> はZXing-C++でデータの完全一致を確認。全編の1080pxの保存動画をデコードし、描画時の2値画素と全画素が一致することを確認しました。360pxに面積平均で縮小してから隣接2枚を線形混合。比率は現在と直前の順です。単独画像の結果には混合を含めません。混合試験は撮影時の重なりを調べる簡易試験で、実機の成功率や読取時間を予測するものではありません。QRの内容やマスクを変えると結果が変わる可能性があります。</p>
+<p>CSV　<a href="full.csv">全編</a>　<a href="matched.csv">区間比較</a>　<a href="stress.csv">復号試験</a></p></section>
+</main><script>
+const D=/*DATA*/;
+const el=id=>document.getElementById(id),fmt=x=>(+x).toFixed(1);
+function shown(x){return +x>99.94 && +x<100?'&gt;99.9':+x>0&&+x<.05?'&lt;0.1':fmt(x)}
+const signed=v=>(v>0?'+':'')+v.toFixed(2);
+const compact=(v,good)=>'<td style="color:'+(good?'#00685a':'#ae4128')+'">'+signed(v)+'</td>';
+const local=D.primary==='local50',reading=D.primary==='readability50',oldMethod=local?'readability50':reading?'joint50':'spatial50',newMethod=local?'local50':reading?'readability50':'joint50';
+if(local){
+ el('header').textContent='局所的な白黒比と長い直線の最適化';
+ el('pair').textContent='局所最適化から読み取り重視を引いた差';
+ el('prior').hidden=false;
+ el('after').textContent='局所最適化';
+ el('design').hidden=false;
+ el('design').textContent='局所最適化では、5×5・9×9・15×15の近傍で白黒の偏りを調べ、偏りが大きいところに点を分散します。補正後も長く続く同色の線には、訂正上限内で切れ目を加えます。各フレームは独立に処理しています。以下の作品別の差は読み取り重視を基準にしています。';
+}
+el('readers').hidden=!D.stress[0].cv_n;
+if(reading){
+ el('header').textContent='読み取りやすさを考慮した空間最適化';
+ el('pair').textContent='読み取り重視から同時最適化を引いた差';
+ el('design').hidden=false;
+}
+el('diag').hidden=!D.diagnostics;
+el('uniform').hidden=!D.uniform.length;
+for(const [name,side,n,a,b] of D.uniform){
+ el('phones').innerHTML+='<tr><td>'+name+'</td><td>'+side+' px</td><td>'+a+' / '+n+'</td><td>'+b+' / '+n+'</td>'+compact(100*(b-a)/n,b>=a)+'</tr>';
+}
+el('switch').hidden=!D.paired;
+const clip=el('clip');
+function width(){clip.style.width=el('width').value+'px';el('size').textContent='　実際の幅 '+clip.clientWidth+' CSS px'}
+el('width').onchange=el('watch').ontoggle=window.onresize=width;
+function switchMode(id){
+ if(el(id).classList.contains('chosen'))return;
+ const position=clip.currentTime,playing=!clip.paused;
+ clip.pause();
+ clip.onloadedmetadata=()=>{clip.currentTime=position;if(playing)clip.play().catch(()=>{});clip.onloadedmetadata=null};
+ clip.src=({after:'',prior:'../readability_evaluation/',before:'../joint_evaluation/'})[id]+active+'.mp4';
+ for(const key of ['after','prior','before'])el(key).classList.toggle('chosen',key===id);
+ clip.load();
+}
+for(const key of ['after','prior','before'])el(key).onclick=()=>switchMode(key);
+el('reel').hidden=!D.reel;
+el('ctrl').hidden=!D.control.length;
+const keys=['coverage','edge_match','inside_match','still_flip','pct360','pct75','pct65','pct60','pct50'];
+const color=(x,neg=false)=>'background:linear-gradient(90deg,'+(neg?'#f8e6cc':'#d6f0ea')+' '+x+'%, transparent '+x+'%)';
+document.querySelectorAll('.primary').forEach(e=>e.textContent=local?'局所最適化':reading?'読み取り重視':D.primary==='joint50'?'同時最適化':'1候補版');
+const cats={square:'正方形',wide:'横長',tall:'縦長',download:'ダウンロード'};
+el('scope').textContent='2値動画 '+D.full.length+' 本、計 '+D.full.reduce((a,f)=>a+Number(f.n),0).toLocaleString('ja-JP')+' フレーム。ECC使用上限50%。全編の方法は表の見出しに示します。';
+let active=local?'Hourglass':reading?'Dance':'Koi' ,pos=2,group=0;
+function choose(name){
+active=name;el('pick').value=name;
+const f=D.full.find(v=>v.name===name);
+el('original').href='../../original/binary/normal/'+name+'.mp4';
+el('inverse').href='../../original/binary/inverted/'+name+'_inverted.mp4';
+el('title').textContent=cats[f.category]+' / '+name+'　'+f.width+' × '+f.height;
+el('desc').textContent=f.n+' 枚　'+(+f.fps).toFixed(2)+' fps　ECC実使用 '+fmt(f.ecc_used)+'%';
+clip.onloadedmetadata=null;el('prior').classList.remove('chosen');el('after').classList.add('chosen');el('before').classList.remove('chosen');
+el('clip').src=el('file').href=name+'.mp4';el('file').textContent=name+' のQR動画を開く';
+for(let row of el('list').children)row.classList.toggle('active',row.dataset.name===name);
+el('notes').textContent='機能パターンを含む映像領域の一致率 '+fmt(f.active_match)+'%。映像部分の目標反転率 '+fmt(f.target_flip)+'%、余白を含むQR本体の反転率 '+fmt(f.qr_flip)+'%。60対40での復号成功 '+f.ok60+' / '+f.pairs+' 組。';
+el('iou').textContent='黒のIoU '+fmt(f.black_iou)+'%　／　白のIoU '+fmt(f.white_iou)+'%　／　黒の再現率 '+fmt(f.black_match)+'%　／　白の再現率 '+fmt(f.white_match)+'%';
+show(pos);compare(group);
+}
+function show(j){pos=j;let a=D.examples[active][j];
+el('steps').innerHTML=D.examples[active].map((s,i)=>'<button class="'+(i===j?'chosen':'')+'" onclick="show('+i+')">'+(i+1)+'</button>').join(' ');
+el('strip').innerHTML=['目標 '+a[0].toFixed(2)+' 秒',local?'同時最適化':'1候補',local?'読み取り重視':reading?'同時最適化':'4候補',local?'局所最適化':reading?'読み取り重視':'同時最適化'].map((label,k)=>'<figure><figcaption>'+label+'</figcaption><img alt="'+label+'" src="'+a[k+1]+'"></figure>').join('');
+}
+function compare(i){
+group=i;const names=[D.full,...Object.keys(cats).map(cat=>D.full.filter(x=>x.category===cat)),D.full.filter(x=>x.name===active)][i].map(x=>x.name);
+el('groups').innerHTML=['全作品',...Object.values(cats),active].map((a,k)=>'<button class="'+(i===k?'chosen':'')+'" onclick="compare('+k+')">'+a+'</button>').join('');
+el('localStats').hidden=!local;el('patterns').innerHTML=el('compare').innerHTML=el('cv').innerHTML='';
+const totals={};
+for(let [method,label] of Object.entries({plain50:'従来 50%',spatial0:'空間最適化 0%',spatial50:'空間 50%・1候補',blocks50:'空間 50%・4候補',fixed50:'補正のみ変更 50%',joint50:'同時最適化 50%',readability50:'読み取り重視 50%',local50:'局所最適化 50%',inverse50:'反転 50%・1候補',blocks_inverse50:'反転 50%・4候補',joint_inverse50:'反転・同時最適化 50%',readability_inverse50:'反転・読み取り重視 50%',local_inverse50:'反転・局所最適化 50%'})){
+let matches=a=>a.method===method&&names.includes(a.name);
+let r=D.matched.filter(matches),s=D.stress.filter(matches);
+if(method==='fixed50')r=s=D.control.filter(matches);
+if(!r.length||!s.length)continue;
+let mean=(rows,key)=>rows.reduce((a,x)=>a+Number(x[key]),0)/rows.length;
+let values=['data_match','edge_match','inside_match','still_flip'].map(k=>mean(r,k)).concat([mean(s,'ok360')*100/180]).concat(['ok65','ok60','ok50'].map(k=>mean(s,k)*100/174));
+totals[method]=values;
+if(local)el('patterns').innerHTML+='<tr><td>'+label+'</td>'+['horizontal40','vertical40','bias5','bias9','bias15'].map(k=>'<td>'+mean(s,k).toFixed(2)+'</td>').join('')+'</tr>';
+if(s[0].cv_n){
+ let total=s.reduce((a,x)=>a+Number(x.cv_n),0);
+ let rates=['points540','cv540','points1080','cv1080'].map(k=>100*mean(s,k)/mean(s,'cv_n'));
+ let scores=['penalty','n1','n2','n3','n4'].map(k=>mean(s,k));
+ el('cv').innerHTML+='<tr '+(method.startsWith(local?'local':reading?'readability':'joint')?'style="background:#ddf4ee;font-weight:bold"':'')+'><td>'+label+'</td><td>'+total+'</td>'+rates.concat(scores).map(x=>'<td>'+x.toFixed(2)+'</td>').join('')+'</tr>';
+}
+el('compare').innerHTML+='<tr '+(method.startsWith(local?'local':reading?'readability':'joint')?'style="background:#ddf4ee;font-weight:bold"':'')+'><td>'+label+'</td>'+values.map(x=>'<td>'+(Number.isFinite(x)?x.toFixed(2):'―')+'</td>').join('')+'</tr>';
+}
+if(totals[newMethod]&&totals[oldMethod]){
+let diff=totals[newMethod].map((v,k)=>v-totals[oldMethod][k]);
+el('insight').textContent=(local?'読み取り重視から局所最適化':reading?'同時最適化から読み取り重視':'1候補版から同時最適化')+'への変化（通常版・ポイント）　映像一致 '+signed(diff[0])+'　内部一致 '+signed(diff[2])+'　不変部反転 '+signed(diff[3])+'　復号 60対40 '+signed(diff[6]);
+}
+}
+for(let [i,f] of D.full.entries()){
+const row=(a,key)=>a.find(x=>x.name===f.name&&x.method===key);
+const diff=(data,k)=>row(data,newMethod)[k]-row(data,oldMethod)[k];
+if(row(D.stress,newMethod)?.cv_n){
+ let cells=['cv540','cv1080'].map(k=>{
+  let rates=[oldMethod,newMethod].map(m=>100*row(D.stress,m)[k]/row(D.stress,m).cv_n);
+  let difference=rates[1]-rates[0];
+  return rates.map(x=>'<td>'+x.toFixed(2)+'%</td>').join('')+compact(difference,difference>=0);
+ }).join('');
+ el('cvdetail').innerHTML+='<tr><td>'+f.name+'</td>'+cells+'</tr>';
+}
+const fields=['data_match','edge_match','inside_match','still_flip'];
+if(row(D.matched,'joint50')){
+const delta=fields.map(k=>diff(D.matched,k)).concat(diff(D.stress,'ok60')*100/174);
+el('delta').innerHTML+='<tr><td>'+f.name+'</td>'+delta.map((v,k)=>compact(v,k===3?v<=0:v>=0)).join('')+'</tr>';
+}
+const tr=document.createElement('tr');tr.dataset.name=f.name;
+if(i>0&&f.category!==D.full[i-1].category)tr.style.borderTop='3px solid #b6c9cf';
+tr.innerHTML='<td><a href="#title">'+cats[f.category]+' / '+f.name+'</a></td>'+keys.map(k=>'<td style="'+color(f[k],k==='still_flip')+'">'+shown(f[k])+'</td>').join('');
+tr.onclick=()=>choose(f.name);el('list').append(tr);el('pick').add(new Option(f.name,f.name))}
+el('pick').onchange=e=>choose(e.target.value);choose(active);compare(0);
+if(D.motion.length){
+ el('motion').hidden=false;
+ const methods={joint:'同時最適化',readability:'読み取り重視',local:'局所最適化'};
+ el('polarity').hidden=!D.polarity.length;
+ for(const [k,label] of Object.entries(methods))for(const c of ['black','white']){
+   const r=D.polarity.filter(v=>v.method===k&&v.color===c);
+   const cells=['cv540','cv1080'].map(i=>'<td>'+r.reduce((s,v)=>s+Number(v[i]),0)+' / '+r.length+'</td>').join('');
+   el('pairedRows').innerHTML+='<tr><td>'+label+'</td><td>'+(c==='black'?'黒':'白')+'</td>'+cells+'</tr>';
+ }
+ const names={'Blocks black':'Blocks 黒背景','Blocks white':'Blocks 白背景','Blocks wipe':'Blocks 切替',Dance:'Dance',Hourglass:'Hourglass',Jelly:'Jelly',Countdown:'Countdown'};
+ for(const [id,title] of Object.entries(names))el('scene').add(new Option(title,id));
+ let frames=[],index=0;
+ function viewShot(j){
+  index=j;
+  const r=frames[j];
+  if(!r)return;
+  el('sample').src='reader_check/'+r.image.replace('_local.png','_'+el('stillMethod').value+'.png');
+  el('sample').style.width=el('pixels').value+'px';
+  [...el('shotButtons').children].forEach((b,k)=>b.classList.toggle('chosen',k===index));
+ }
+ function renderMotion(){
+  let [name,bg]=el('scene').value.split(' ');
+  const tests=D.motion.filter(r=>r.name===name&&(!bg||r.background===bg));
+  el('motionRows').innerHTML=Object.entries(methods).map(([k,label])=>{
+   const items=tests.filter(r=>r.method===k);
+   let rates=['full_cv','static_cv','mix75_cv','mix60_cv','mix50_cv','flip_pct'].map(f=>items.reduce((s,r)=>s+Number(r[f]),0)/items.length*(f==='flip_pct'?1:100));
+   return '<tr><td>'+label+'</td><td>'+items.length+'</td>'+rates.map(x=>'<td>'+x.toFixed(2)+'%</td>').join('')+'</tr>';
+  }).join('');
+  frames=tests.filter(r=>r.image&&r.method==='local');
+  el('stillTest').hidden=!frames.length;
+  el('shotButtons').replaceChildren();
+  frames.forEach((r,j)=>{let b=document.createElement('button');b.textContent=(+r.seconds).toFixed(2)+' 秒';b.onclick=()=>viewShot(j);el('shotButtons').append(b)});
+  viewShot(0);
+ }
+ el('pixels').onchange=el('stillMethod').onchange=()=>viewShot(index);
+ el('scene').onchange=renderMotion;renderMotion();
+}
+const blocks=document.querySelectorAll('main > section');
+blocks[0].before(blocks[2]);
+</script></html>

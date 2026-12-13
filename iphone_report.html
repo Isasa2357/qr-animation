@@ -1,0 +1,62 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QRanimation｜iPhone撮影テスト</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#182c3b;font:15px/1.7 "Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1160px;margin:auto;padding:20px}
+section{padding:20px;margin:16px 0;background:white;border:1px solid #d8e0e5;border-radius:10px}h1{font-size:26px}h2{font-size:19px}p,h1,h2{margin:3px 0 10px}a,b{color:#00695f}small,.note{color:#425a6a;font-size:13px}select{font:inherit;border:1px solid #8da7b7;border-radius:6px;padding:6px 12px;background:white}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px;text-align:right}th,td{border-bottom:1px solid #dde5ec;padding:6px 9px}th{background:#eef4f8}td:first-child,th:first-child{text-align:left}tr.active{background:#e0f6f1}.line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+canvas{width:100%;height:144px;cursor:crosshair;display:block}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}img{width:100%;image-rendering:pixelated;border:1px solid #dbe3e8;padding:6px}figure{margin:0}figcaption{font-size:14px;font-weight:bold}button{border:none;font:inherit;color:#005e59;text-decoration:underline;background:none;padding:0;cursor:pointer}#readout{min-height:27px;font-size:14px}
+@media(max-width:650px){main,section{padding:10px}.grid{grid-template-columns:1fr}h1{font-size:21px}}
+</style><main>
+<b>QRanimation　/　V20 M　/　ECC使用上限 0%</b>
+<h1>iPhoneで撮影したQR動画の読み取り</h1>
+<p id="count"></p>
+<p>撮影済みのMOVから取得した各フレームを、ZXing-C++とOpenCVに入力しました。iPhone標準カメラのリンク表示は測っていません。撮影fpsは表示動画のfpsと異なります。</p>
+<section><h2>Hourglass の同じ絵柄がどう写ったか</h2>
+<p>元動画の330番（先頭を0番とする）に最も近い例。右の2枚は位置を補正し、97×97セルの中心付近の明るさを白黒の基準で正規化したものです。撮影フレームの切り抜きとは異なります。違いの大きい例を選んでいます。</p>
+<div class="grid"><figure><img src="source.png"><figcaption>元のQR　11.00秒</figcaption></figure>
+<figure><img src="IMG_0580.png"><figcaption id="c0"></figcaption></figure>
+<figure><img src="IMG_0581.png"><figcaption id="c1"></figcaption></figure></div>
+</section>
+<section><h2>撮影動画ごとの復号率</h2><p class="note">ファイル番号を選ぶと下の時系列が切り替わります。母数は元のQRと照合できた撮影フレームです。四隅はOpenCVで座標が得られた割合、復号は全対象のうちURLが一致した割合です。最初の564だけ横向き撮影です。</p>
+<div class="scroll"><table><thead><tr><th>作品</th><th>番号</th><th>撮影fps</th><th>対象 / 全体</th><th>QR幅 px</th><th>ZXing復号</th><th>CV四隅</th><th>CV復号</th><th>中間調</th><th>推定訂正範囲内</th></tr></thead><tbody id="table"></tbody></table></div>
+<div id="plot"><div class="line"><h2>フレーム別の結果</h2><select id="pick"></select><a id="mov">元のMOVを開く</a></div>
+<canvas id="chart" width="2060" height="288"></canvas>
+<div id="readout"></div><small>上からZXing-C++、OpenCV、セルの中間調率。青緑は成功、薄いオレンジは失敗、灰色は照合外。中間調率の軸は0〜25%。横軸は録画時間です。グラフを指すと個別の結果が表示されます。</small></div></section>
+<section><h2>映像外にあるQRセルの影響</h2><p>映像外は縦横比の違いにより生じるQR本体内の左右または上下の帯です。QR外側の白い余白は含めません。内外の不一致率はそれぞれの領域の総セル数を分母とします。</p>
+<div class="scroll"><table><thead><tr><th>作品</th><th>番号</th><th>撮影fps</th><th>帯の面積</th><th>映像内の不一致率</th><th>帯の不一致率</th><th>全不一致のうち帯</th><th>推定訂正範囲内</th><th>帯の誤りを除くと</th></tr></thead><tbody id="reg"></tbody></table></div>
+<p class="note">最後の列は映像外のセルだけがすべて正しく受信できたと仮定した計算です。対策後の復号率を保証する値ではありません。</p>
+<h2>Blocks の背景色別集計</h2><div class="scroll"><table><thead><tr><th>番号</th><th>背景色</th><th>フレーム数</th><th>ZXing復号</th><th>CV復号</th><th>中間調</th></tr></thead><tbody id="blocks"></tbody></table></div></section>
+<section><h2>測定方法と限界</h2>
+<p>元の録画を回転情報に合わせて正立させ、10ビットの輝度を8ビットに換算。復号器には縮小・位置補正をしていない画面全体を渡しました。照合は別処理で、位置検出と位置合わせパターンから射影変換を求めます。各セル中心の3×3画素平均を採り、既知の機能セルの白と黒の中央値の中点で2値化。25〜75%の輝度を中間調としました。</p>
+<p>固定セル不一致4%未満、1セル4画素超、白黒の差40超、同じ作品内の最近傍フレームとの不一致23%未満を採用しました。再生前後、強い乱れなどを除くため、採用区間の率は上振れし得ます。全録画の率はsummary.csvにあります。最近傍は一致セル数が最多のフレームで、同じ絵柄が繰り返される場面では時刻を一意に決められません。</p>
+<p>推定訂正範囲内は、元QRと異なるコードワードが16個のRSブロックのすべてで各13語以下となる割合です。実際のリーダー内部の判定は観測していません。撮影ごとの距離・露光・画面の更新位相は統制されておらず、fps単独の因果効果は分かりません。</p>
+<p><a href="summary.csv">動画別</a>　<a href="frames.csv">全フレーム</a>　<a href="regions.csv">領域別</a>　<a href="blocks.csv">Blocks背景別</a></p></section>
+</main><script>
+const d=/*DATA*/,el=id=>document.getElementById(id),pct=v=>(+v).toFixed(1)+'%',id=k=>k.slice(-3),num=v=>v.toLocaleString('ja-JP'),cell=a=>a.map(x=>'<td>'+x+'</td>').join('');
+el('count').textContent=d.summary.length+'本・全'+num(d.summary.reduce((s,r)=>s+r.n,0))+'枚のうち、'+num(d.summary.reduce((s,r)=>s+r.valid,0))+'枚を元動画と照合しました。';
+d.examples.forEach((r,i)=>el('c'+i).textContent=(i?'60':'30')+'fps　'+id(r.clip)+' / '+r.second+'秒　不一致 '+r.mismatches+'セル');
+for(let r of d.summary){
+ let k=r.clip;
+ el('pick').add(new Option(r.name+'　'+id(k)+'　'+Math.round(r.fps)+'fps',k));
+ el('table').innerHTML+='<tr id="r'+k+'">'+cell([r.name,'<button onclick="change(\''+k+'\');el(\'plot\').scrollIntoView()">'+id(k)+'</button>',Math.round(r.fps),r.valid+' / '+r.n,r.width,...[r.zx,r.position,r.cv,r.mid,r.within].map(pct)])+'</tr>';
+ let z=d.regions.find(v=>v.clip===k);
+ if(+z.outside_cells)el('reg').innerHTML+='<tr>'+cell([r.name,id(k),Math.round(r.fps),...[100*z.outside_cells/9409,z.diff_in_rate,z.diff_out_rate,z.diff_out_share,r.within,z.ideal_outside_within_pct].map(pct)])+'</tr>';
+}
+for(let r of d.blocks)el('blocks').innerHTML+='<tr>'+cell([id(r.clip),({white:'白',black:'黒',wipe:'切替'})[r.background],r.n,pct(r.zx),pct(r.cv),pct(r.mid)])+'</tr>';
+let c=el('chart'),ctx=c.getContext('2d'),seq;
+function change(k){
+ el('pick').value=k;el('mov').href='../iphone/'+k+'.MOV';seq=d.series[k];
+ document.querySelectorAll('#table tr').forEach(t=>t.classList.toggle('active',t.id==='r'+k));
+ ctx.clearRect(0,0,c.width,c.height);ctx.font='26px sans-serif';
+ ['ZXing','OpenCV','中間調'].forEach((s,i)=>{ctx.fillStyle='#223c46';ctx.fillText(s,3,48+i*86)});
+ let duration=seq.at(-1)[0]+.001;
+ seq.forEach(([t,a,b,det,v],i)=>{
+ let x=160+1900*t/duration,w=Math.max(1,1900*((seq[i+1]?.[0]??duration)-t)/duration);
+ [a,b].forEach((n,j)=>{ctx.fillStyle=v===null?'#ccc':n?'#078576':'#ffd1b8';ctx.fillRect(x,j*86+4,w+.5,70)});
+ ctx.fillStyle='#426cb7';let h=Math.min(72,2.88*v);ctx.fillRect(x,248-h,w+.5,h);
+ });
+ ctx.fillStyle='#223c46';ctx.fillText('0 s',160,284);ctx.fillText(duration.toFixed(1)+' s',1950,284);show(0)
+}
+function show(i){let [t,a,b,det,v]=seq[i];el('readout').textContent=t.toFixed(3)+' 秒　'+(v===null?'照合外':'ZXing '+(a?'成功':'失敗')+'　OpenCV '+(b?'成功':det?'四隅のみ':'未検出')+'　中間調 '+pct(v))}
+c.onpointermove=c.onclick=e=>{let t=Math.max(0,Math.min(1,(e.offsetX/c.clientWidth*2060-160)/1900))*seq.at(-1)[0];show(seq.findIndex(r=>r[0]>=t))};
+el('pick').onchange=e=>change(e.target.value);change('IMG_0580');
+</script></html>

@@ -1,0 +1,9 @@
+[submodule "privious/amazing-qr"]
+	path = privious/amazing-qr
+	url = https://github.com/x-hw/amazing-qr.git
+[submodule "privious/furious-qr"]
+	path = privious/furious-qr
+	url = https://github.com/zhengkyl/furious-qr.git
+[submodule "privious/halftone-qrcode"]
+	path = privious/halftone-qrcode
+	url = https://github.com/ychalier/halftone-qrcode.git

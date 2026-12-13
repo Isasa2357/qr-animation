@@ -1,0 +1,33 @@
+# Python and local environments
+.venv/
+__pycache__/
+*.py[cod]
+*.nbc
+*.nbi
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+!.env.example
+
+# Input media, downloads, personal recordings and generated results
+/original/
+/input/
+output/
+/privious/papers/
+*.mp4
+*.mov
+*.MOV
+*.mkv
+*.webm
+*.npz
+*.npy
+
+# Build products and editor files
+*.exe
+*.rlib
+*.pdb
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
